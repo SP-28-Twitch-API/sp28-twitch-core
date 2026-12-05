@@ -112,6 +112,7 @@ h1.display { font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
 .notice-warn { background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); }
 .notice-info { background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); }
 .toast { display: inline-flex; align-items: center; gap: 6px; color: var(--success); font-weight: 600; font-size: 0.9rem; animation: page-in 0.25s ease both; }
+.toast-warn { color: var(--warn); max-width: 420px; }
 .empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; color: var(--muted); padding: 36px 16px; }
 .empty-state.compact { padding: 28px 12px; }
 .empty-state p { max-width: 36ch; margin: 0; }

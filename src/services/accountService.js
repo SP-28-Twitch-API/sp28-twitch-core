@@ -2,6 +2,7 @@ const tokenManager = require('./tokenManager');
 const sessionStore = require('./sessionStore');
 const accountEvents = require('./accountEvents');
 const statsService = require('./statsService');
+const overlayHub = require('./overlayHub');
 const userStore = require('../store/userStore');
 
 // srs 3.5.5: revoke with twitch, stop listening, delete the stored tokens
@@ -24,6 +25,7 @@ async function deleteAccount(broadcasterId) {
   sessionStore.destroyAllForUser(id);
   userStore.delete(id); // also kills the overlay url right away
   statsService.forget(id);
+  overlayHub.closeFor(id, 'Account deleted');
   userStore.flush();
   accountEvents.emit('disconnected', id);
   accountEvents.emit('deleted', id);

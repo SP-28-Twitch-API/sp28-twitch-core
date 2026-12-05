@@ -8,7 +8,7 @@ const STEPS = [
   { title: 'Copy your overlay URL', body: 'Use the Copy button above. Keep it private: anyone with it can see your alerts.' },
   { title: 'Add a Browser Source', body: 'In OBS Studio or Streamlabs, click + under Sources, choose Browser, and name it "StreamPulse alerts".' },
   { title: 'Paste and size it', body: 'Paste the URL, set Width 1920 and Height 1080, and tick "Control audio via OBS" so alert sounds go through your mixer.' },
-  { title: 'Send a test', body: 'Open Alerts and click "Send test to overlay". The alert should appear on stream, then the source goes fully transparent again.' }
+  { title: 'Send a test', body: 'Open Alerts and click "Send test to overlay". The alert plays in OBS, then the source goes fully transparent again. If it says no overlay is open, check the URL in your Browser Source.' }
 ];
 
 // overlay url and short obs/streamlabs steps (srs 3.3.2, 4.3 --> working in under 5 minutes)
@@ -28,8 +28,7 @@ export default function Setup() {
       <section className="card">
         <h2>Your overlay URL</h2>
         <p className="muted small">
-          Uses the <strong>{getStyleInfo(style).name}</strong> style. <Link to="/settings">Change style</Link> and copy the URL again to switch.
-        </p>
+          Uses your <strong>{getStyleInfo(style).name}</strong> style. If you <Link to="/settings">change style</Link>, the overlay in OBS switches by itself.        </p>
         {error ? <div className="notice notice-warn"><Icon name="warning" size={18} />{error.message}</div> : <OverlayUrlBox url={url} />}
         <div className="row-actions">
           <a className={`btn btn-ghost btn-sm ${url ? '' : 'is-disabled'}`} href={url || undefined} target="_blank" rel="noreferrer">

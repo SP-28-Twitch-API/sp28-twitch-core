@@ -1,6 +1,7 @@
 const env = require('./config/env');
 const app = require('./app');
 const userStore = require('./store/userStore');
+const overlayHub = require('./services/overlayHub');
 
 const PORT = env.port;
 
@@ -12,10 +13,17 @@ const server = app.listen(PORT, () => {
   console.log(` After login you'll be sent to: ${env.frontendUrl}/dashboard`);
 });
 
+// websocket upgrades: /ws/overlay goes to the obs overlay hub, anything else is refused
+server.on('upgrade', (req, socket, head) => {
+  if (overlayHub.handleUpgrade(req, socket, head)) return;
+  socket.destroy();
+});
+
 // save the store before exiting so nothing written in the last 250ms is lost
 const shutdown = (signal) => {
   console.log(`\n[Server] ${signal} received, saving data and shutting down...`);
   userStore.flush();
+  overlayHub.close(); // open overlays would keep server.close() waiting
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
 };

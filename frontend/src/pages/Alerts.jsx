@@ -1,36 +1,54 @@
 import { useEffect, useRef, useState } from 'react';
+import { api, isDemo } from '../api';
 import { useSession } from '../lib/session';
 import { useStreamStyle } from '../lib/streamStyles';
 import { ALERT_TYPES, LIMITS, PLACEHOLDERS, loadSettings, sampleEvent, saveSettings, validate, intensityOf } from '../lib/alertSettings';
 import { playAlertSound } from '../lib/sound';
-import { sendToOverlay } from '../lib/overlayBus';
 import AlertCard from '../components/AlertCard';
 import Icon from '../components/Icon';
 
 // turn alert types on/off, edit text, duration and sound, preview and send tests (srs 3.3.4, 3.3.5, 3.3.8)
 export default function Alerts() {
-  const { me } = useSession();
+  const { me, sendToLogin } = useSession();
   const { style } = useStreamStyle();
   const [saved, setSaved] = useState(loadSettings);
   const [draft, setDraft] = useState(saved);
   const [selected, setSelected] = useState('follow');
   const [preview, setPreview] = useState(null);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
   const messageRef = useRef(null);
   const previewTimers = useRef([]);
 
   const entry = draft[selected];
-  const errors = validate(entry);
+  // the browser checks first, the server's answer (if it ever disagrees) shows under the same fields
+  const serverField = (name) => saveError?.fields?.[`alerts.${selected}.${name}`];
+  const errors = { ...validate(entry) };
+  if (!errors.message && serverField('message')) errors.message = serverField('message');
+  if (!errors.durationSec && serverField('durationSec')) errors.durationSec = serverField('durationSec');
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const valid = Object.keys(errors).length === 0;
   const notAffiliate = me && !me.broadcasterType;
 
   const update = (type, patch) => setDraft((d) => ({ ...d, [type]: { ...d[type], ...patch } }));
 
-  const flash = (text) => {
-    setToast(text);
-    setTimeout(() => setToast(''), 2500);
+  const flash = (text, warn = false) => {
+    setToast({ text, warn });
+    setTimeout(() => setToast(null), warn ? 6000 : 3500);
   };
+
+  // the saved copy on the server wins over this browser's copy (srs 3.3.6)
+  useEffect(() => {
+    let alive = true;
+    api().getSettings().then((settings) => {
+      if (!alive || !settings.saved) return; // nothing saved yet: keep this browser's copy, login uploads it
+      setSaved(settings.alerts);
+      setDraft((d) => (JSON.stringify(d) === JSON.stringify(saved) ? settings.alerts : d)); // don't wipe edits in progress
+      saveSettings(settings.alerts);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playPreview = (type = selected) => {
     previewTimers.current.forEach(clearTimeout);
@@ -47,16 +65,34 @@ export default function Alerts() {
   useEffect(() => () => previewTimers.current.forEach(clearTimeout), []);
   useEffect(() => { playPreview(selected); }, [selected, style]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = () => {
-    saveSettings(draft);
-    setSaved(draft);
-    sendToOverlay({ type: 'settings', settings: draft });
-    flash('Saved');
+  const save = async () => {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const { settings, overlays } = await api().saveSettings({ alerts: draft });
+      saveSettings(settings.alerts); // local copy for the dashboard feed text
+      setSaved(settings.alerts);
+      setDraft(settings.alerts); // server trims messages, show exactly what was stored
+      flash(overlays ? `Saved and sent to ${overlays} open overlay${overlays === 1 ? '' : 's'}` : 'Saved');
+    } catch (err) {
+      if (err.status === 401) sendToLogin(err);
+      else setSaveError(err);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const sendTest = () => {
-    sendToOverlay({ type: 'alert', event: sampleEvent(selected), settings: { ...entry, enabled: true } });
-    flash('Test alert sent to open overlay tabs');
+  // the current edits (saved or not) play on the real obs overlay through the server
+  const sendTest = async () => {
+    try {
+      const { delivered } = await api().sendTestAlert(selected, { message: entry.message, durationSec: entry.durationSec, sound: entry.sound });
+      if (delivered === null) flash('Test alert sent to open overlay tabs');
+      else if (delivered === 0) flash('No overlay is open. Add your overlay URL to OBS (Setup page), then try again.', true);
+      else flash(`Test alert sent to ${delivered} overlay${delivered === 1 ? '' : 's'}`);
+    } catch (err) {
+      if (err.status === 401) sendToLogin(err);
+      else flash(err.message, true);
+    }
   };
 
   const insert = (token) => {
@@ -75,9 +111,9 @@ export default function Alerts() {
           <p className="muted">Choose which alerts show on stream and how they look and sound.</p>
         </div>
         <div className="page-actions">
-          {toast ? <span className="toast" role="status"><Icon name="check" size={16} />{toast}</span> : null}
+          {toast ? <span className={`toast ${toast.warn ? 'toast-warn' : ''}`} role="status"><Icon name={toast.warn ? 'warning' : 'check'} size={16} />{toast.text}</span> : null}
           <button type="button" className="btn btn-ghost" disabled={!dirty} onClick={() => setDraft(saved)}>Undo changes</button>
-          <button type="button" className="btn btn-primary" disabled={!dirty || !valid} onClick={save}>Save</button>
+          <button type="button" className="btn btn-primary" disabled={!dirty || !valid || saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </header>
 
@@ -152,7 +188,12 @@ export default function Alerts() {
             <button type="button" className="btn btn-ghost" onClick={() => playPreview()}><Icon name="play" size={18} />Play preview</button>
             <button type="button" className="btn btn-ghost" onClick={sendTest}><Icon name="send" size={18} />Send test to overlay</button>
           </div>
-          <p className="muted small">Settings are saved in this browser for now. They'll sync to your OBS overlay automatically once the live connection is added.</p>
+          {saveError && !saveError.fields ? <div className="notice notice-warn" role="status"><Icon name="warning" size={18} /><span>{saveError.message}</span></div> : null}
+          <p className="muted small">
+            {isDemo()
+              ? 'Demo mode: settings stay in this browser and tests go to overlay tabs open here.'
+              : 'Settings are saved to your StreamPulse account. Your OBS overlay picks up changes as soon as you save.'}
+          </p>
         </section>
       </div>
     </div>
