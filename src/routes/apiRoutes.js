@@ -4,6 +4,7 @@ const { requireSession } = require('../middleware/session');
 const { AppError } = require('../utils/errors');
 const account = require('../controllers/accountController');
 const stats = require('../controllers/statsController');
+const settings = require('../controllers/settingsController');
 
 // everything under /api needs a logged in streamer (srs 4.1)
 router.use(requireSession);
@@ -12,6 +13,10 @@ router.get('/me', account.getMe);
 router.get('/user/profile', account.getMe); // old name from the first auth pr
 
 router.get('/stats', stats.getStats);
+
+router.get('/settings', settings.getSettings);
+router.put('/settings', settings.saveSettings);
+router.post('/alerts/test', settings.sendTestAlert);
 
 router.get('/overlay', account.getOverlay);
 router.post('/overlay/regenerate', account.regenerateOverlay);
