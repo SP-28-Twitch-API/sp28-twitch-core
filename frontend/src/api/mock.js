@@ -1,5 +1,16 @@
 // mock backend for demos and design work
 // same methods as the real one, no twitch needed
+
+import { loadSettings, saveSettings as cacheAlerts, sampleEvent } from '../lib/alertSettings';
+import { sendToOverlay } from '../lib/overlayBus';
+
+const STYLE_KEY = 'sp28.style';
+const demoSettings = () => {
+  let style = 'pulse';
+  try { style = localStorage.getItem(STYLE_KEY) || 'pulse'; } catch { /* private window */ }
+  return { style, alerts: loadSettings() };
+};
+
 const randomHex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
@@ -38,6 +49,27 @@ export const mockApi = {
     s.viewerCount = Math.max(20, s.viewerCount + Math.round((Math.random() - 0.45) * 6));
     return { ...s };
   },
+
+    // settings live in this browser in demo mode, overlay tabs hear about changes over BroadcastChannel
+  getSettings: async () => ({ ...demoSettings(), saved: true }),
+  saveSettings: async (change) => {
+    await wait(200);
+    const next = demoSettings();
+    if (change.style) {
+      next.style = change.style;
+      try { localStorage.setItem(STYLE_KEY, change.style); } catch { /* ignore */ }
+    }
+    for (const [type, entry] of Object.entries(change.alerts || {})) next.alerts[type] = { ...next.alerts[type], ...entry };
+    cacheAlerts(next.alerts);
+    sendToOverlay({ type: 'settings', settings: next });
+    return { settings: next, overlays: null };
+  },
+  sendTestAlert: async (type, settings) => {
+    sendToOverlay({ type: 'alert', event: sampleEvent(type), settings: { ...loadSettings()[type], ...settings, enabled: true } });
+    return { delivered: null }; // can't count tabs in demo mode
+  },
+
+
   // demo feed calls this so the numbers follow the fake events
   bump: (event) => {
     if (event.type === 'follow') state.stats.followers += 1;

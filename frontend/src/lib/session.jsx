@@ -1,6 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api, isDemo } from '../api';
 import { useRouter } from '../router';
+import { useStreamStyle } from './streamStyles';
+import { loadSettings, saveSettings as cacheAlerts } from './alertSettings';
 
 const SessionContext = createContext(null);
 
@@ -8,6 +10,9 @@ const SessionContext = createContext(null);
 // no login --> login page and twitch access removed --> login page with a plain message (srs 3.1.7)
 export function SessionProvider({ children }) {
   const { navigate } = useRouter();
+  const { style, applyStyle } = useStreamStyle();
+  const styleRef = useRef(style);
+  styleRef.current = style;
   const [me, setMe] = useState(null);
   const [error, setError] = useState(null);
 
@@ -23,8 +28,20 @@ export function SessionProvider({ children }) {
     } catch (err) {
       if (err.status === 401) sendToLogin(err);
       else setError(err);
+      return;
     }
-  }, [sendToLogin]);
+    // saved style + alert settings follow the streamer to any browser (srs 3.3.6)
+    try {
+      const settings = await api().getSettings();
+      if (!settings.saved) {
+        // first login since settings moved to the server: upload what this browser had, once
+        await api().saveSettings({ style: styleRef.current, alerts: loadSettings() });
+        return;
+      }
+      applyStyle(settings.style);
+      cacheAlerts(settings.alerts); // dashboard feed text reads this copy
+    } catch { /* keep this browser's copy, the alerts page shows the error if it matters */ }
+  }, [sendToLogin, applyStyle]);
 
   useEffect(() => { load(); }, [load]);
 

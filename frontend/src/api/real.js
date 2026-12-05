@@ -15,7 +15,7 @@ async function request(path, { method = 'GET', body } = {}) {
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error || `HTTP_${res.status}`, data?.message || 'Something went wrong. Please try again.');
+    throw new ApiError(res.status, data?.error || `HTTP_${res.status}`, data?.message || 'Something went wrong. Please try again.', data?.fields);
   }
   return data;
 }
@@ -29,7 +29,11 @@ export const realApi = {
   logout: () => request('/auth/logout', { method: 'POST' }),
   disconnect: () => request('/api/account/disconnect', { method: 'POST' }),
   deleteAccount: () => request('/api/account', { method: 'DELETE' }),
-  // channel stats arrive with the helix step, until then the dashboard says "not connected yet"
   // followers, subs, bits and live status from twitch, cached on the server for 30-60s
-  getStats: () => request('/api/stats')
+  getStats: () => request('/api/stats'),
+  // stream style + alert settings saved on the server, the obs overlay gets them from there
+  getSettings: () => request('/api/settings'),
+  saveSettings: (change) => request('/api/settings', { method: 'PUT', body: change }),
+  // plays a sample alert on every open overlay, answers { delivered: <how many overlays got it> }
+  sendTestAlert: (type, settings) => request('/api/alerts/test', { method: 'POST', body: { type, settings } })
 };
