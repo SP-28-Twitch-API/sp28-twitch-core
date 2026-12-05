@@ -7,6 +7,14 @@ import Icon from '../components/Icon';
 import Avatar from '../components/Avatar';
 import Sparkline from '../components/Sparkline';
 
+// why number missing --> what the tile says under the dash (reasons come from /api/stats)
+const UNAVAILABLE_NOTE = {
+  not_affiliate: 'Needs Affiliate or Partner',
+  missing_permission: 'Log out and back in to allow this',
+  busy: 'Paused to save Twitch requests',
+  twitch_unavailable: "Twitch didn't answer, retrying"
+};
+
 const STATUS_TEXT = { connected: 'Connected', reconnecting: 'Reconnecting', disconnected: 'Disconnected', waiting: 'Live events not connected yet' };
 
 const ago = (ts) => {
@@ -42,7 +50,7 @@ function StatTile({ icon, label, value, note, accent }) {
 }
 
 export default function Dashboard() {
-  const { me } = useSession();
+  const { me, sendToLogin } = useSession();
   const feed = useLiveFeed();
   const now = useNow();
   const [stats, setStats] = useState(undefined);
@@ -56,18 +64,23 @@ export default function Dashboard() {
         const s = await api().getStats();
         if (alive) { setStats(s); setStatsError(null); }
       } catch (err) {
-        if (alive) setStatsError(err);
+        if (!alive) return;
+        if (err.status === 401) sendToLogin(err); // twitch access ended, same as the other pages
+        else setStatsError(err);
       }
     };
     load();
     const t = setInterval(load, 30000); // matches the backends 30 second cache
     return () => { alive = false; clearInterval(t); };
-  }, [feed.events.length]);
+  }, [feed.events.length, sendToLogin]);
 
+    // demo mode has no "unavailable" list, so fall back to the channel type from /api/me
   const notAffiliate = me && !me.broadcasterType;
-  const monetized = (value) => (notAffiliate ? null : value);
-  const affiliateNote = notAffiliate ? 'Needs Affiliate or Partner' : null;
-  const notConnected = stats === null ? 'Connects in the stats update' : null;
+  const reason = (field) => stats?.unavailable?.[field] || ((field === 'subscribers' || field === 'bits') && notAffiliate ? 'not_affiliate' : null);
+  const valueFor = (field, value) => (reason(field) ? null : value);
+  const noteFor = (field) => UNAVAILABLE_NOTE[reason(field)] || null;
+  const streamUnknown = Boolean(stats?.unavailable?.stream);
+  const updated = stats?.updatedAt ? `Updated ${ago(Date.parse(stats.updatedAt))}` : null;
 
   return (
     <div className="page dashboard">
@@ -79,7 +92,7 @@ export default function Dashboard() {
             {stats?.isLive ? (
               <span className="live-pill"><span className="live-dot" />LIVE · {uptime(stats.startedAt, now)}</span>
             ) : (
-              <span className="offline-pill">{stats === null ? 'Status not connected yet' : 'Offline'}</span>
+              <span className="offline-pill">{stats === undefined ? 'Checking…' : streamUnknown ? 'Status unavailable' : 'Offline'}</span>
             )}
             <span className={`conn conn-${feed.status}`} role="status"><span className="conn-dot" />{STATUS_TEXT[feed.status]}</span>
           </div>
@@ -104,10 +117,10 @@ export default function Dashboard() {
       ) : null}
 
       <section className="stats-grid" aria-label="Channel stats">
-        <StatTile icon="followers" label="Followers" value={stats?.followers} note={notConnected} accent />
-        <StatTile icon="sub" label="Subscribers" value={monetized(stats?.subscribers)} note={affiliateNote || notConnected} />
-        <StatTile icon="cheer" label="Bits" value={monetized(stats?.bitsTotal)} note={affiliateNote || notConnected} />
-        <StatTile icon="viewers" label="Viewers" value={stats?.isLive ? stats.viewerCount : null} note={stats?.isLive ? null : (notConnected || 'Shown while live')} />
+        <StatTile icon="followers" label="Followers" value={valueFor('followers', stats?.followers)} note={noteFor('followers') || updated} accent />
+        <StatTile icon="sub" label="Subscribers" value={valueFor('subscribers', stats?.subscribers)} note={noteFor('subscribers')} />
+        <StatTile icon="cheer" label="Bits" value={valueFor('bits', stats?.bitsTotal)} note={noteFor('bits') || (stats?.unavailable ? 'From your top 100 cheerers' : null)} />
+        <StatTile icon="viewers" label="Viewers" value={stats?.isLive ? stats.viewerCount : null} note={noteFor('stream') || (stats?.isLive ? (stats.gameName || null) : 'Shown while live')} />
       </section>
 
       <div className="split">
