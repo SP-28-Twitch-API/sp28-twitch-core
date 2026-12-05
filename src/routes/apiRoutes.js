@@ -3,12 +3,15 @@ const router = express.Router();
 const { requireSession } = require('../middleware/session');
 const { AppError } = require('../utils/errors');
 const account = require('../controllers/accountController');
+const stats = require('../controllers/statsController');
 
 // everything under /api needs a logged in streamer (srs 4.1)
 router.use(requireSession);
 
 router.get('/me', account.getMe);
 router.get('/user/profile', account.getMe); // old name from the first auth pr
+
+router.get('/stats', stats.getStats);
 
 router.get('/overlay', account.getOverlay);
 router.post('/overlay/regenerate', account.regenerateOverlay);

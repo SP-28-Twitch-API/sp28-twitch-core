@@ -30,5 +30,6 @@ export const realApi = {
   disconnect: () => request('/api/account/disconnect', { method: 'POST' }),
   deleteAccount: () => request('/api/account', { method: 'DELETE' }),
   // channel stats arrive with the helix step, until then the dashboard says "not connected yet"
-  getStats: async () => null
+  // followers, subs, bits and live status from twitch, cached on the server for 30-60s
+  getStats: () => request('/api/stats')
 };
