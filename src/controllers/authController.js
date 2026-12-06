@@ -5,6 +5,7 @@ const tokenManager = require('../services/tokenManager');
 const twitchApi = require('../services/twitchApi');
 const sessionStore = require('../services/sessionStore');
 const userStore = require('../store/userStore');
+const eventSub = require('../services/eventSub');
 const { SESSION_COOKIE, sessionCookieOptions } = require('../middleware/session');
 
 const STATE_COOKIE = 'oauth_state';
@@ -58,6 +59,7 @@ exports.callback = async (req, res) => {
     const tokens = await tokenManager.exchangeCode(code);
     const { id, ...profile } = await twitchApi.getUser(tokens.accessToken);
     userStore.upsert(id, { profile, tokens });
+    eventSub.start(id); // start listening for follows, subs, cheers (does nothing if already running)
 
     // replace any older login in this browser
     const oldSid = req.signedCookies && req.signedCookies[SESSION_COOKIE];
