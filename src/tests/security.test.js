@@ -46,13 +46,14 @@ describe('security headers', () => {
     expect(res.headers['content-security-policy']).toMatch(/default-src 'self'/);
   });
 
-  test('pages only run scripts carrying this response\'s nonce', async () => {
-    const res = await request(app).get('/login');
-    const nonce = res.headers['content-security-policy'].match(/'nonce-([^']+)'/)[1];
-    expect(res.text).toContain(`<script nonce="${nonce}">`);
+  test('scripts may only come from this site, no inline scripts', async () => {
+    const csp = (await request(app).get('/health')).headers['content-security-policy'];
+    expect(csp).toMatch(/script-src 'self'(;|$)/);
+    expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+  });
 
-    const again = await request(app).get('/login');
-    expect(again.headers['content-security-policy']).not.toContain(nonce); // new nonce every time
+  test('the old temporary dev login page is gone', async () => {
+    expect((await request(app).get('/login')).status).toBe(404);
   });
 
   test('twitch profile pictures are allowed, https upgrade is off on localhost', async () => {
