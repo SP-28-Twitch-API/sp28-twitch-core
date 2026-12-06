@@ -6,9 +6,15 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "setup": "npm install && npm --prefix frontend install",
+    "build": "npm --prefix frontend run build",
     "test": "npm run test:node && npm run test:unit",
-    "test:node": "node --test \"test/**/*.test.js\"",
-    "test:unit": "jest src/tests"
+    "test:node": "node --require ./src/tests/setupEnv.js --test \"test/**/*.test.js\"",
+    "test:unit": "jest src/tests",
+    "trace": "node scripts/traceability.js"
+  },
+  "engines": {
+    "node": ">=20"
   },
   "repository": {
     "type": "git",

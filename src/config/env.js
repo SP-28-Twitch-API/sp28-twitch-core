@@ -1,4 +1,6 @@
-require('dotenv').config();
+// tests set their own values (src/tests/setupEnv.js) and never read a developer's .env
+if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
+const path = require('path');
 
 // keys the server cannot run without
 const REQUIRED = [
@@ -57,7 +59,8 @@ module.exports = {
   dataKey: Buffer.from(process.env.DATA_KEY, 'hex'),
   dataFile: process.env.DATA_FILE || 'data/store.enc',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
-  publicBaseUrl: process.env.PUBLIC_BASE_URL || `http://localhost:${port}`,
+    // built react app (npm run build), express serves it when it exists so everything runs on one port
+  frontendDist: path.resolve(process.env.FRONTEND_DIST || path.join(__dirname, '..', '..', 'frontend', 'dist')),
 
   eventSub: {
     // off in jest so logging in during tests never connects to twitch, EVENTSUB_ENABLED=false turns it off anywhere
