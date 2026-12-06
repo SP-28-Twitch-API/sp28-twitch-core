@@ -92,4 +92,9 @@ function forget(broadcasterId) {
   helix._budgets.delete(String(broadcasterId));
 }
 
-module.exports = { getStats, forget, TTL };
+// a live event changed a number (new follower, went live), so the next dashboard refresh asks twitch again
+function invalidate(broadcasterId, name) {
+  cache.delete(keyFor(String(broadcasterId), name));
+}
+
+module.exports = { getStats, forget, invalidate, TTL };

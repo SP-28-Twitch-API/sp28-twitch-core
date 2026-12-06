@@ -2,6 +2,7 @@ const env = require('./config/env');
 const app = require('./app');
 const userStore = require('./store/userStore');
 const overlayHub = require('./services/overlayHub');
+const eventSub = require('./services/eventSub');
 
 const PORT = env.port;
 
@@ -11,6 +12,9 @@ const server = app.listen(PORT, () => {
   console.log(` Login: http://localhost:${PORT}/auth/login`);
   console.log(` Health: http://localhost:${PORT}/health`);
   console.log(` After login you'll be sent to: ${env.frontendUrl}/dashboard`);
+  if (!env.eventSub.enabled) console.log(' Live Twitch events: off (EVENTSUB_ENABLED=false)');
+  else if (env.eventSub.mock) console.log(` Live Twitch events: Twitch CLI mock at ${env.eventSub.wsUrl}`);
+  eventSub.startAll(); // listen for every streamer who is still connected
 });
 
 // websocket upgrades: /ws/overlay goes to the obs overlay hub, anything else is refused
@@ -23,6 +27,7 @@ server.on('upgrade', (req, socket, head) => {
 const shutdown = (signal) => {
   console.log(`\n[Server] ${signal} received, saving data and shutting down...`);
   userStore.flush();
+  eventSub.stopAll();
   overlayHub.close(); // open overlays would keep server.close() waiting
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 3000).unref();
