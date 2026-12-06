@@ -15,8 +15,8 @@ async function disconnect(broadcasterId) {
   await tokenManager.revokeTokens(id);
   tokenManager.endSession(id); // clears tokens + logs out every browser
   eventSub.stop(id); // stop listening to twitch for this channel
-  statsService.forget(id); // drop cached channel numbers
-  channelEvents.forget(id); // and the recent events list
+  channelEvents.forget(id, 'deleted');
+  channelEvents.forget(id, 'disconnected'); // recent events + chat, and closes open dashboard feeds
   userStore.flush(); // write the change now instead of in 250ms
   accountEvents.emit('disconnected', id);
 }

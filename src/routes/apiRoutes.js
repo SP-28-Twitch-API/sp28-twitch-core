@@ -21,6 +21,8 @@ router.post('/alerts/test', settings.sendTestAlert);
 
 router.get('/events/status', events.getStatus);
 router.get('/events/recent', events.getRecent);
+router.get('/events/stream', events.stream);
+router.post('/events/replay', events.replay);
 
 router.get('/overlay', account.getOverlay);
 router.post('/overlay/regenerate', account.regenerateOverlay);
