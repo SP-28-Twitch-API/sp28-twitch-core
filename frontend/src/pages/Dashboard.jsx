@@ -15,7 +15,16 @@ const UNAVAILABLE_NOTE = {
   twitch_unavailable: "Twitch didn't answer, retrying"
 };
 
-const STATUS_TEXT = { connected: 'Connected', reconnecting: 'Reconnecting', disconnected: 'Disconnected', waiting: 'Live events not connected yet' };
+// live connection pill: text + which color class it uses
+const STATUS = {
+  waiting: { text: 'Starting…', tone: 'reconnecting' },
+  connecting: { text: 'Connecting to Twitch', tone: 'reconnecting' },
+  connected: { text: 'Connected', tone: 'connected' },
+  reconnecting: { text: 'Reconnecting', tone: 'reconnecting' },
+  disconnected: { text: 'Disconnected', tone: 'disconnected' },
+  needs_login: { text: 'Log in again for live events', tone: 'disconnected' },
+  off: { text: 'Live events are off', tone: 'disconnected' }
+};
 
 const ago = (ts) => {
   const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
@@ -55,6 +64,7 @@ export default function Dashboard() {
   const now = useNow();
   const [stats, setStats] = useState(undefined);
   const [statsError, setStatsError] = useState(null);
+  const [notice, setNotice] = useState(null);
   const settings = useMemo(loadSettings, []);
 
   useEffect(() => {
@@ -72,15 +82,24 @@ export default function Dashboard() {
     load();
     const t = setInterval(load, 30000); // matches the backends 30 second cache
     return () => { alive = false; clearInterval(t); };
-  }, [feed.events.length, sendToLogin]);
+  }, [feed.events.length, feed.streamTick, sendToLogin]);
 
-    // demo mode has no "unavailable" list, so fall back to the channel type from /api/me
+  // demo mode has no "unavailable" list, so fall back to the channel type from /api/me
   const notAffiliate = me && !me.broadcasterType;
   const reason = (field) => stats?.unavailable?.[field] || ((field === 'subscribers' || field === 'bits') && notAffiliate ? 'not_affiliate' : null);
   const valueFor = (field, value) => (reason(field) ? null : value);
   const noteFor = (field) => UNAVAILABLE_NOTE[reason(field)] || null;
   const streamUnknown = Boolean(stats?.unavailable?.stream);
   const updated = stats?.updatedAt ? `Updated ${ago(Date.parse(stats.updatedAt))}` : null;
+
+  const replay = async (event) => {
+    try {
+      const { delivered } = await feed.replay(event);
+      setNotice(delivered === 0 ? 'No overlay is open, so the replay had nowhere to play.' : null);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
 
   return (
     <div className="page dashboard">
@@ -94,7 +113,9 @@ export default function Dashboard() {
             ) : (
               <span className="offline-pill">{stats === undefined ? 'Checking…' : streamUnknown ? 'Status unavailable' : 'Offline'}</span>
             )}
-            <span className={`conn conn-${feed.status}`} role="status"><span className="conn-dot" />{STATUS_TEXT[feed.status]}</span>
+            <span className={`conn conn-${(STATUS[feed.status] || STATUS.disconnected).tone}`} role="status">
+              <span className="conn-dot" />{(STATUS[feed.status] || STATUS.disconnected).text}
+            </span>
           </div>
         </div>
         {feed.demo ? (
@@ -109,6 +130,21 @@ export default function Dashboard() {
           <Icon name="warning" size={18} />
           <span>The live connection dropped for a moment. Twitch doesn't resend missed events, so a few may be missing from the feed.</span>
           <button type="button" className="link-btn" onClick={feed.dismissGap}>Got it</button>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <div className="notice notice-warn" role="status">
+          <Icon name="warning" size={18} /><span>{notice}</span>
+          <button type="button" className="link-btn" onClick={() => setNotice(null)}>OK</button>
+        </div>
+      ) : null}
+
+      {feed.status === 'needs_login' ? (
+        <div className="notice notice-warn" role="status">
+          <Icon name="warning" size={18} />
+          <span>Twitch stopped sending live events because access to your account ended.</span>
+          <button type="button" className="link-btn" onClick={() => sendToLogin({ code: 'REAUTH_REQUIRED' })}>Log in again</button>
         </div>
       ) : null}
 
@@ -132,7 +168,7 @@ export default function Dashboard() {
           {feed.events.length === 0 ? (
             <div className="empty-state compact">
               <Icon name="alerts" size={26} />
-              <p>{feed.demo ? 'Waiting for the first event...' : 'Follows, subs, cheers and redemptions will show up here once live events are connected.'}</p>
+              <p>{feed.demo ? 'Waiting for the first event...' : 'Follows, subs, cheers and redemptions show up here as they happen.'}</p>
             </div>
           ) : (
             <ul className="feed">
@@ -144,11 +180,9 @@ export default function Dashboard() {
                     {event.message ? <span className="feed-msg">“{event.message}”</span> : null}
                   </span>
                   <span className="feed-time">{ago(event.ts)}</span>
-                  {feed.demo ? (
-                    <button type="button" className="icon-btn" onClick={() => feed.replay(event)} title="Replay on overlay" aria-label="Replay on overlay">
-                      <Icon name="play" size={16} />
-                    </button>
-                  ) : null}
+                  <button type="button" className="icon-btn" onClick={() => replay(event)} title="Replay on overlay" aria-label="Replay on overlay">
+                    <Icon name="play" size={16} />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -166,11 +200,11 @@ export default function Dashboard() {
           {feed.chat.length === 0 ? (
             <div className="empty-state compact">
               <Icon name="chat" size={26} />
-              <p>{feed.demo ? 'Chat is quiet...' : 'Live chat will show up here once live events are connected.'}</p>
+              <p>{feed.demo ? 'Chat is quiet...' : 'Chat messages show up here as they happen.'}</p>
             </div>
           ) : (
             <ol className="chat" aria-live="polite">
-              {feed.chat.slice(-40).reverse().map((m) => ( // newest first and column-reverse so its pinned to the bottom 
+              {feed.chat.slice(-40).reverse().map((m) => ( // newest first and column-reverse so its pinned to the bottom
                 <li key={m.id}>
                   <span className="chat-user" style={{ color: m.color }}>{m.user}</span>
                   <span className="chat-text">{m.text}</span>

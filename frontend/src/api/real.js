@@ -35,5 +35,7 @@ export const realApi = {
   getSettings: () => request('/api/settings'),
   saveSettings: (change) => request('/api/settings', { method: 'PUT', body: change }),
   // plays a sample alert on every open overlay, answers { delivered: <how many overlays got it> }
-  sendTestAlert: (type, settings) => request('/api/alerts/test', { method: 'POST', body: { type, settings } })
+  sendTestAlert: (type, settings) => request('/api/alerts/test', { method: 'POST', body: { type, settings } }),
+  // plays a recent real event on the overlay again, answers { delivered }
+  replayEvent: (id) => request('/api/events/replay', { method: 'POST', body: { id } })
 };
