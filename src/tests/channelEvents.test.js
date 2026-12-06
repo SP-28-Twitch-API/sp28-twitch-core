@@ -110,4 +110,52 @@ describe('channelEvents.publish', () => {
     const event = channelEvents.publish('11', 'channel.cheer', { user_name: 'Long', bits: 1, message: 'x'.repeat(2000) }, 'm14');
     expect(event.message).toHaveLength(500);
   });
+
+
+    test('chat lines get a color, go to the overlay chat widget and are kept (last 50)', () => {
+    makeUser('12');
+    const line = channelEvents.publish('12', 'channel.chat.message', {
+      chatter_user_name: 'Kavi', color: '#1E90FF', message: { text: 'gg wp' }
+    }, 'c1');
+    expect(line).toMatchObject({ id: 'c1', user: 'Kavi', color: '#1E90FF', text: 'gg wp' });
+    expect(push).toHaveBeenCalledWith('12', { type: 'chat', message: line });
+
+    const plain = channelEvents.publish('12', 'channel.chat.message', { chatter_user_name: 'NoColor', color: '', message: { text: 'hi' } }, 'c2');
+    expect(plain.color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(channelEvents.publish('12', 'channel.chat.message', { chatter_user_name: 'x', message: { text: '   ' } }, 'c3')).toBeNull();
+
+    for (let i = 0; i < 60; i += 1) channelEvents.publish('12', 'channel.chat.message', { chatter_user_name: 'spam', message: { text: `m${i}` } }, `s${i}`);
+    expect(channelEvents.recentChat('12')).toHaveLength(50);
+    expect(channelEvents.recentChat('12')[49].text).toBe('m59'); // oldest first, newest last
+  });
+
+  test('subscribers only hear their own channel, forget() tells them the feed ended', () => {
+    makeUser('13');
+    const mine = jest.fn();
+    const other = jest.fn();
+    const stopMine = channelEvents.subscribe('13', mine);
+    const stopOther = channelEvents.subscribe('14', other);
+
+    const event = channelEvents.publish('13', 'channel.follow', { user_name: 'Viewer' }, 'f1');
+    channelEvents.forget('13', 'deleted');
+
+    expect(mine).toHaveBeenCalledWith('event', event);
+    expect(mine).toHaveBeenCalledWith('ended', { reason: 'deleted' });
+    expect(other).not.toHaveBeenCalled();
+    expect(channelEvents.recentChat('13')).toHaveLength(0);
+    stopMine();
+    stopOther();
+  });
+
+  test('a subscriber that throws does not break the others', () => {
+    makeUser('15');
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const good = jest.fn();
+    const stopBad = channelEvents.subscribe('15', () => { throw new Error('boom'); });
+    const stopGood = channelEvents.subscribe('15', good);
+    channelEvents.publish('15', 'channel.follow', { user_name: 'Still' }, 'f2');
+    expect(good).toHaveBeenCalledTimes(1);
+    stopBad();
+    stopGood();
+  });
 });

@@ -15,6 +15,8 @@ const SUBSCRIPTIONS = [
   { name: 'follow', type: 'channel.follow', version: '2', condition: (id) => ({ broadcaster_user_id: id, moderator_user_id: id }) },
   { name: 'stream_online', type: 'stream.online', version: '1', condition: (id) => ({ broadcaster_user_id: id }) },
   { name: 'stream_offline', type: 'stream.offline', version: '1', condition: (id) => ({ broadcaster_user_id: id }) },
+  // chat read as the streamer themselves (user:read:chat), works for every channel type (srs 3.4.1)
+  { name: 'chat', type: 'channel.chat.message', version: '1', condition: (id) => ({ broadcaster_user_id: id, user_id: id }) },
   { name: 'sub', type: 'channel.subscribe', version: '1', monetized: true, condition: (id) => ({ broadcaster_user_id: id }) },
   { name: 'resub', type: 'channel.subscription.message', version: '1', monetized: true, condition: (id) => ({ broadcaster_user_id: id }) },
   { name: 'gift', type: 'channel.subscription.gift', version: '1', monetized: true, condition: (id) => ({ broadcaster_user_id: id }) },
@@ -57,6 +59,14 @@ class Connection {
     this.keepaliveMs = 10 * 1000;
     this.lastEventAt = null;
     this.connectedAt = null;
+    this.lastGapAt = null; // when a dropped connection came back, events in between are lost
+    this.everConnected = false;
+  }
+
+  // every state change goes to open dashboards right away
+  setState(state) {
+    this.state = state;
+    channelEvents.notify(this.id, 'status', this.status());
   }
 
   log(message) {
@@ -64,7 +74,7 @@ class Connection {
   }
 
   start() {
-    this.state = 'connecting';
+    this.setState('connecting');
     this.open(this.options.wsUrl);
   }
 
@@ -125,13 +135,16 @@ class Connection {
       this.ws = ws;
       this.pending = null;
       if (old) old.close(1000);
-      this.state = 'connected';
+      this.setState('connected');
       this.armKeepalive();
       this.log('moved to the new connection');
       return;
     }
 
-    this.state = 'connected';
+    // a brand new session after a drop: twitch doesn't resend what happened in between
+    if (this.everConnected) this.lastGapAt = new Date().toISOString();
+    this.everConnected = true;
+    this.setState('connected');
     this.armKeepalive();
     this.subscribeAll(session.id);
   }
@@ -174,6 +187,7 @@ class Connection {
     }
     const enabled = Object.values(results).filter((s) => s === 'enabled').length;
     this.log(`listening, ${enabled}/${SUBSCRIPTIONS.length} event types enabled`);
+    channelEvents.notify(this.id, 'status', this.status());
   }
 
   onNotification(meta, payload) {
@@ -222,7 +236,7 @@ class Connection {
     clearTimeout(this.keepaliveTimer);
     this.ws = null;
     this.sessionId = null;
-    this.state = 'reconnecting';
+    this.setState('reconnecting');
     const wait = Math.min(MAX_BACKOFF_MS, this.options.backoffMs * 2 ** this.attempt);
     this.attempt += 1;
     this.log(`connection closed (${code}), retrying in ${Math.round(wait / 1000)}s`);
@@ -231,7 +245,7 @@ class Connection {
   }
 
   stop(state = 'stopped') {
-    this.state = state;
+    this.setState(state); // first, so the close events below know this was on purpose
     clearTimeout(this.retryTimer);
     clearTimeout(this.keepaliveTimer);
     for (const ws of [this.ws, this.pending]) if (ws) ws.terminate();
@@ -245,7 +259,9 @@ class Connection {
       state: this.state,
       subscriptions: { ...this.subscriptions },
       connectedAt: this.connectedAt,
-      lastEventAt: this.lastEventAt
+      lastEventAt: this.lastEventAt,
+      lastGapAt: this.lastGapAt,
+      mock: Boolean(this.options.mock)
     };
   }
 }
@@ -297,8 +313,15 @@ class EventSubManager {
 
   status(broadcasterId) {
     const connection = this.connections.get(String(broadcasterId));
-    if (connection) return { ...connection.status(), mock: Boolean(this.options.mock) };
-    return { state: this.options.enabled ? 'stopped' : 'disabled', subscriptions: {}, connectedAt: null, lastEventAt: null, mock: Boolean(this.options.mock) };
+    if (connection) return connection.status();
+    return {
+      state: this.options.enabled ? 'stopped' : 'disabled',
+      subscriptions: {},
+      connectedAt: null,
+      lastEventAt: null,
+      lastGapAt: null,
+      mock: Boolean(this.options.mock)
+    };
   }
 }
 
