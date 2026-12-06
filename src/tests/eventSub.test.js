@@ -106,7 +106,7 @@ describe('EventSub connection', () => {
     manager.start('2');
     await waitFor(() => Object.keys(manager.status('2').subscriptions).length === SUBSCRIPTIONS.length);
 
-    expect(subscriptionPosts().map(([, b]) => b.type).sort()).toEqual(['channel.follow', 'stream.offline', 'stream.online']);
+    expect(subscriptionPosts().map(([, b]) => b.type).sort()).toEqual(['channel.chat.message', 'channel.follow', 'stream.offline', 'stream.online']);
     expect(manager.status('2').subscriptions).toMatchObject({ follow: 'enabled', sub: 'not_affiliate', cheer: 'not_affiliate' });
   });
 
@@ -240,6 +240,31 @@ describe('EventSub connection', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(sockets).toHaveLength(1);
     expect(manager.status('11').state).toBe('stopped');
+  });
+
+
+  test('chat is read as the streamer themselves', async () => {
+    makeUser('13');
+    manager.start('13');
+    await waitFor(() => subscriptionPosts().length === SUBSCRIPTIONS.length);
+    const chat = subscriptionPosts().map(([, b]) => b).find((b) => b.type === 'channel.chat.message');
+    expect(chat.condition).toEqual({ broadcaster_user_id: '13', user_id: '13' });
+  });
+
+  test('state changes are pushed to open dashboards, a dropped connection is marked as a gap', async () => {
+    makeUser('14');
+    const states = [];
+    const unsubscribe = channelEvents.subscribe('14', (kind, data) => { if (kind === 'status') states.push(data); });
+    manager.start('14');
+    await waitFor(() => states.some((s) => s.state === 'connected'));
+    expect(states[0].state).toBe('connecting');
+    expect(manager.status('14').lastGapAt).toBeNull();
+
+    sockets[0].terminate();
+    await waitFor(() => states.some((s) => s.state === 'reconnecting'));
+    await waitFor(() => manager.status('14').lastGapAt !== null);
+    expect(manager.status('14').state).toBe('connected');
+    unsubscribe();
   });
 
   test('start() twice keeps one connection, and nothing starts when turned off', async () => {

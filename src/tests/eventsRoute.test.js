@@ -54,4 +54,11 @@ describe('/api/events', () => {
     expect(res.status).toBe(200);
     expect(res.body.events.map((e) => e.user)).toEqual(['Second', 'First']);
   });
+
+  test('replay of an event that is not in the recent list answers 400', async () => {
+    const agent = await loginAs('502');
+    const res = await agent.post('/api/events/replay').send({ id: 'missing' });
+    expect(res.status).toBe(400);
+    expect(res.body.fields).toEqual({ id: 'That event is no longer in the recent list.' });
+  });  
 });
