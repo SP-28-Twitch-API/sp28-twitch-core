@@ -22,7 +22,7 @@ class TokenManager {
     this.refreshing = new Map();
   }
 
-  // swap the code from "/auth/callback" for tokens
+  // swap the code from "/auth/callback" for tokens (srs 3.1.3)
   // secret goes in the request body, never in the url
   async exchangeCode(code) {
     const { data } = await axios.post(TOKEN_URL, new URLSearchParams({
@@ -35,6 +35,7 @@ class TokenManager {
     return toTokenRecord(data);
   }
 
+  // a token that's still good for 5+ minutes, refreshed first if needed (srs 3.1.4)
   async getValidAccessToken(broadcasterId) {
     const user = userStore.get(broadcasterId);
     if (!user || !user.tokens) {
