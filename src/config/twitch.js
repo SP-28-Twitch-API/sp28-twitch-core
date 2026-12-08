@@ -1,6 +1,7 @@
-require('dotenv').config();
+// tests set their own values (src/tests/setupEnv.js) and never read a developer's .env
+if (process.env.NODE_ENV !== 'test') require('dotenv').config({ quiet: true });
 
-// scopes approved in srs
+// scopes approved in srs 3.1.3 
 const SCOPES = [
 'user:read:email',
 'moderator:read:followers',

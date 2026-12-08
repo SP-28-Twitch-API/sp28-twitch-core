@@ -5,6 +5,7 @@ const tokenManager = require('../services/tokenManager');
 const twitchApi = require('../services/twitchApi');
 const sessionStore = require('../services/sessionStore');
 const userStore = require('../store/userStore');
+const eventSub = require('../services/eventSub');
 const { SESSION_COOKIE, sessionCookieOptions } = require('../middleware/session');
 
 const STATE_COOKIE = 'oauth_state';
@@ -28,7 +29,7 @@ const sameState = (a, b) =>
   typeof a === 'string' && typeof b === 'string' && a.length === b.length &&
   crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-// redirect streamer to the twitch consent screen with a fresh state value (srs 3.1.6)
+// redirect streamer to the twitch consent screen with a fresh state value (srs 3.1.1, 3.1.6)
 exports.login = (req, res) => {
   const state = crypto.randomBytes(16).toString('hex');
   res.cookie(STATE_COOKIE, state, stateCookieOptions());
@@ -44,7 +45,7 @@ exports.login = (req, res) => {
   res.redirect(`https://id.twitch.tv/oauth2/authorize?${params.toString()}`);
 };
 
-// twitch sends the streamer back here with "?code=...&state=..."
+// twitch sends the streamer back here with "?code=...&state=..." (srs 3.1.2, 3.1.3)
 exports.callback = async (req, res) => {
   const { code, state, error } = req.query;
   const expectedState = req.signedCookies && req.signedCookies[STATE_COOKIE];
@@ -58,6 +59,7 @@ exports.callback = async (req, res) => {
     const tokens = await tokenManager.exchangeCode(code);
     const { id, ...profile } = await twitchApi.getUser(tokens.accessToken);
     userStore.upsert(id, { profile, tokens });
+    eventSub.start(id); // start listening for follows, subs, cheers (does nothing if already running)
 
     // replace any older login in this browser
     const oldSid = req.signedCookies && req.signedCookies[SESSION_COOKIE];
